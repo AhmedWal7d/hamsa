@@ -315,14 +315,35 @@ app.use((err, req, res, next) => {
   res.status(500).send(views.errorPage({ title: 'حصلت مشكلة', message: 'جرّب تاني بعد شوية.', user: null }));
 });
 
-store
-  .init()
-  .then(() => {
-    app.listen(PORT, () => {
-      console.log('همسة شغالة على المنفذ ' + PORT + ' (db: ' + store.driver + ')');
+/* ---------- startup ---------- */
+
+let ready = null;
+function initDb() {
+  if (!ready) {
+    ready = store.init().catch((err) => {
+      ready = null;
+      throw err;
     });
-  })
-  .catch((err) => {
-    console.error('failed to start:', err && err.message);
-    process.exit(1);
-  });
+  }
+  return ready;
+}
+
+// Serverless platforms (Vercel) import the app instead of starting a listener.
+app.use((req, res, next) => {
+  initDb().then(() => next(), next);
+});
+
+if (require.main === module) {
+  initDb()
+    .then(() => {
+      app.listen(PORT, () => {
+        console.log('همسة شغالة على المنفذ ' + PORT + ' (db: ' + store.driver + ')');
+      });
+    })
+    .catch((err) => {
+      console.error('failed to start:', err && err.message);
+      process.exit(1);
+    });
+}
+
+module.exports = app;
